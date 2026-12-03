@@ -13,6 +13,7 @@ import { submitApplication } from "../applications/operations.ts";
 import { getOwnApplicationEntry } from "../applications/entry.ts";
 import { getOwnApplications } from "../access/operations.ts";
 import * as applications from "../applications/review.ts";
+import { formatMembersCsv } from "../membership/export.ts";
 import * as members from "../membership/operations.ts";
 import * as sessions from "../sessions/calendar.ts";
 import * as attendance from "../attendance/operations.ts";
@@ -242,6 +243,16 @@ export function createApi({ sql, currentUser, appUrl }: ApiDependencies) {
                 url.searchParams.get("status") ?? "active",
               ),
             );
+          if (path.length === 3 && path[2] === "export" && method === "GET") {
+            const rows = await members.listMemberExportRows(sql, actor);
+            return new Response(formatMembersCsv(rows), {
+              headers: {
+                ...privateHeaders,
+                "Content-Type": "text/csv; charset=utf-8",
+                "Content-Disposition": 'attachment; filename="logos-members.csv"',
+              },
+            });
+          }
           if (path.length === 3 && method === "GET")
             return json(await members.getAdminMemberDetail(sql, actor, id()));
           if (path.length === 3 && method === "PUT") {

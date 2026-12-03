@@ -31,6 +31,36 @@ import {
 export function Members() {
   const [status, setStatus] = useState("active");
   const [query, setQuery] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+
+  async function exportCsv() {
+    setExporting(true);
+    setExportFailed(false);
+    try {
+      const response = await fetch("/api/admin/members/export", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(20000),
+      });
+      if (
+        !response.ok ||
+        !response.headers.get("Content-Type")?.startsWith("text/csv")
+      ) {
+        throw new Error("CSV download failed.");
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "logos-members.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setExportFailed(true);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const read = useRead<Awaited<ReturnType<typeof listMembers>>>(
     `/api/admin/members?status=${status}`,
   );
@@ -52,7 +82,15 @@ export function Members() {
           ]}
         />
         <Search value={query} onChange={setQuery} label="Find a member" />
+        <ActionButton disabled={exporting} onClick={exportCsv}>
+          {exporting ? "Exporting CSV..." : "Export CSV"}
+        </ActionButton>
       </div>
+      {exportFailed && (
+        <p role="alert">
+          Could not download the roster. Select Export CSV to try again.
+        </p>
+      )}
       <ReadState {...read} retry={read.refresh} />
       <ul className="admin-rows">
         {read.data

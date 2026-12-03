@@ -106,6 +106,29 @@ export async function listMembers(
   });
 }
 
+/** Full membership export, including records with no current state. */
+export async function listMemberExportRows(sql: postgres.Sql, actorId: string) {
+  const actor = uuid(actorId);
+  return sql.begin(async (tx) => {
+    await requireAdmin(tx, actor);
+    return tx<{
+      display_name: string;
+      email: string | null;
+      joined_on: string | null;
+      status: "active" | "paused" | "former" | null;
+      departure_reason: string | null;
+    }[]>`select m.display_name,
+      case when i.email ~* '^[^@[:space:]]+@tokyois[.]com$' then i.email end as email,
+      (select to_char(min(effective_on)::timestamp, 'YYYY/MM/DD')
+        from members.state_changes where member_id=m.id) as joined_on,
+      r.status, r.departure_reason
+      from members.memberships m
+      join people.identities i on i.id=m.identity_id
+      left join members.current_roster r on r.id=m.id
+      order by m.display_name, m.id`;
+  });
+}
+
 /** Leadership-only detail, including answers and separately named private material. */
 export async function getAdminMemberDetail(
   sql: postgres.Sql,

@@ -29,12 +29,6 @@ export async function verifyApi(sql: postgres.Sql) {
   const [term] =
     await sql`insert into meetings.terms(academic_year_id,name,starts_on,ends_on)
     values (${year.id},'API term','2038-08-01','2039-08-01') returning id`;
-  const [member] =
-    await sql`insert into members.memberships(identity_id,display_name,grade,grade_academic_year)
-    values (${memberIdentity.id},'API Member',10,2038) returning id`;
-  await sql`insert into members.state_changes(member_id,effective_on,status,recorded_by)
-    values (${member.id},'2026-08-01','active',${admin.id})`;
-
   const asUser = (user: CurrentUser) =>
     createApi({
       sql,
@@ -71,6 +65,52 @@ export async function verifyApi(sql: postgres.Sql) {
     admin: false,
     member: false,
   });
+
+  const exportPath = "/api/admin/members/export";
+  const download = (api: ReturnType<typeof createApi>, query = "") =>
+    api(new Request(appOrigin + exportPath + query));
+  const anonymousApi = createApi({
+    sql,
+    currentUser: async () => {
+      throw new BackendError("UNAUTHENTICATED", "Sign in required.", 401);
+    },
+    appUrl: appOrigin,
+  });
+  assert.equal((await download(anonymousApi)).status, 401);
+  assert.equal((await download(memberApi)).status, 403);
+
+  const header = "Name,Gmail,Join Date,Status\r\n";
+  const empty = await download(adminApi);
+  assert.equal(empty.status, 200);
+  assert.equal(empty.headers.get("Content-Type"), "text/csv; charset=utf-8");
+  assert.equal(empty.headers.get("Content-Disposition"), 'attachment; filename="logos-members.csv"');
+  assert.match(empty.headers.get("Cache-Control") ?? "", /no-store/);
+  const activeRow = `API Member,api-member-${suffix}@tokyois.com,2026/08/01,Active\r\n`;
+  assert.equal(await empty.text(), header);
+  const [member] =
+    await sql`insert into members.memberships(identity_id,display_name,grade,grade_academic_year)
+    values (${memberIdentity.id},'API Member',10,2038) returning id`;
+  await sql`insert into members.state_changes(member_id,effective_on,status,recorded_by)
+    values (${member.id},'2026-08-01','active',${admin.id})`;
+
+  const [paused] = await sql`insert into members.memberships(identity_id,display_name,grade,grade_academic_year)
+    values (${other.id}, ${'Z, "Quoted"\n名'},10,2038) returning id`;
+  const [former] = await sql`insert into members.memberships(identity_id,display_name,grade,grade_academic_year)
+    values (${denied.id},' =1+1',10,2038) returning id`;
+  await sql`insert into members.state_changes(member_id,effective_on,status,departure_reason,recorded_by)
+    values
+      (${paused.id},'2025-02-03','active',null,${admin.id}),
+      (${paused.id},'2025-02-04','paused',null,${admin.id}),
+      (${former.id},'2025-01-05','former','graduated',${admin.id})`;
+  const filtered = await download(adminApi, "?status=active&search=API&offset=1");
+  assert.equal(filtered.status, 200);
+  assert.equal(
+    await filtered.text(),
+    header + "' =1+1,,2025/01/05,Former · graduated\r\n" + activeRow +
+      `"Z, ""Quoted""\n名",api-other-${suffix}@tokyois.com,2025/02/03,Paused\r\n`,
+  );
+  await sql`delete from members.state_changes where member_id in (${paused.id}, ${former.id})`;
+  await sql`delete from members.memberships where id in (${paused.id}, ${former.id})`;
 
   const aId = randomUUID();
   const bId = randomUUID();

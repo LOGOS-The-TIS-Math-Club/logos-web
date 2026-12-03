@@ -1,4 +1,5 @@
 "use client";
+import { membershipStatusLabels } from "../../src/membership/presentation.ts";
 import {
   Children,
   isValidElement,
@@ -266,9 +267,7 @@ export function Status({ value }: { value: unknown }) {
     withdrawn: "Withdrawn",
     accepted: "Accepted",
     rejected: "Rejected",
-    active: "Active",
-    paused: "Paused",
-    former: "Former",
+    ...membershipStatusLabels,
     scheduled: "Scheduled",
     cancelled: "Cancelled",
     published: "Published",
