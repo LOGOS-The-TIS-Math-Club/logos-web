@@ -38,6 +38,7 @@ import { morphGraphAt } from "./graph-morph.ts";
  */
 
 const TAU = Math.PI * 2;
+const PI_DIGITS = "31415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679";
 const MAX_DPR = 2;
 const FRAME_MS = 33;
 
@@ -270,12 +271,16 @@ export interface AsciiFieldProps {
   readonly className?: string;
   readonly scene?: AsciiScene;
   readonly waveSurface?: boolean;
+  readonly ambientOnly?: boolean;
+  readonly frontOnly?: boolean;
 }
 
 export function AsciiField({
   className,
   scene = "collapse",
   waveSurface = false,
+  ambientOnly = false,
+  frontOnly = false,
 }: AsciiFieldProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLCanvasElement>(null);
@@ -296,7 +301,7 @@ export function AsciiField({
 
     const config = SCENES[scene];
     const motionQuery = reducedMotionQuery();
-    const isReduced = () => prefersReducedMotion();
+    const isReduced = () => prefersReducedMotion() || (frontOnly && Boolean(motionQuery?.matches));
 
     const styles = getComputedStyle(container);
     let dim = parseColor(styles.getPropertyValue("--ascii-dim")) ?? [
@@ -321,8 +326,8 @@ export function AsciiField({
 
     /* --- rotation: idles on its own, follows the pointer, keeps momentum --- */
     const AUTO_YAW = 0.0026;
-    let yaw = 0.6;
-    let pitch = -0.18;
+    let yaw = frontOnly ? 0 : 0.6;
+    let pitch = frontOnly ? 0 : -0.18;
     let yawVelocity = AUTO_YAW;
     let pitchVelocity = 0;
     let dragging = false;
@@ -422,9 +427,8 @@ export function AsciiField({
         const x = artLeft + (i / columns) * artWidth;
         const u = (i / columns) * 3.4 - 1.7;
         const y = centreY - morphGraphAt(u, t) * amplitude;
-        // Fractional positions move smoothly rather than jumping between rows.
-        // A single glyph and constant opacity avoid shimmering density changes.
-        midContext!.fillText("·", x, y);
+        const glyph = ambientOnly ? PI_DIGITS[i % PI_DIGITS.length] : "·";
+        midContext!.fillText(glyph, x, y);
       }
     }
 
@@ -508,8 +512,8 @@ export function AsciiField({
           if (glyphBuffer[index] !== level + 1) continue;
           if (!started) {
             frontContext!.fillStyle = colorAt(
-              0.45 + mix * 0.55,
-              0.3 + mix * 0.7,
+              frontOnly ? 0.7 + mix * 0.3 : 0.45 + mix * 0.55,
+              frontOnly ? 0.66 + mix * 0.34 : 0.3 + mix * 0.7,
             );
             started = true;
           }
@@ -536,17 +540,17 @@ export function AsciiField({
     function draw(t: number) {
       if (waveSurface) drawSurface(t);
 
-      if (config.mid === "graph") drawGraph(t);
+      if (!frontOnly && config.mid === "graph") drawGraph(t);
       else midContext!.clearRect(0, 0, width, height);
 
-      drawFront(t);
+      if (!ambientOnly) drawFront(t + (frontOnly ? 3600 : 0));
     }
 
     function tick(now: number) {
       if (!startedAt) startedAt = now;
       if (now - lastFrameAt >= FRAME_MS) {
         lastFrameAt = now;
-        advanceRotation();
+        if (!ambientOnly) advanceRotation();
         draw(now - startedAt);
       }
       frame = window.requestAnimationFrame(tick);
@@ -564,7 +568,7 @@ export function AsciiField({
       }
       activePointer = null;
       delete container!.dataset.grabbing;
-      draw(9000);
+      draw(frontOnly ? 2400 : 9000);
     }
 
     function start() {
@@ -650,7 +654,7 @@ export function AsciiField({
         measure();
         if (!running) {
           if (isReduced()) drawStaticFrame();
-          else draw(9000);
+          else draw(frontOnly ? 2400 : 9000);
         }
       });
       resize.observe(container);
@@ -677,12 +681,14 @@ export function AsciiField({
     });
     motionQuery?.addEventListener("change", handleMotionPreferenceChange);
     document.addEventListener("visibilitychange", handleVisibility);
-    container.addEventListener("pointerdown", handlePointerDown);
-    container.addEventListener("pointermove", handlePointerMove, {
-      passive: true,
+    if (!ambientOnly) {
+      container.addEventListener("pointerdown", handlePointerDown);
+      container.addEventListener("pointermove", handlePointerMove, {
+        passive: true,
     });
     container.addEventListener("pointerup", endDrag);
     container.addEventListener("pointercancel", endDrag);
+    }
 
     return () => {
       stop();
@@ -696,7 +702,7 @@ export function AsciiField({
       container.removeEventListener("pointerup", endDrag);
       container.removeEventListener("pointercancel", endDrag);
     };
-  }, [scene, waveSurface]);
+  }, [scene, waveSurface, ambientOnly, frontOnly]);
 
   return (
     <div
@@ -705,8 +711,8 @@ export function AsciiField({
       aria-hidden="true"
     >
       <canvas ref={backRef} className="ascii-canvas ascii-canvas-back" hidden={!waveSurface} />
-      <canvas ref={midRef} className="ascii-canvas ascii-canvas-mid" />
-      <canvas ref={frontRef} className="ascii-canvas ascii-canvas-front" />
+      <canvas ref={midRef} className="ascii-canvas ascii-canvas-mid" hidden={frontOnly} />
+      <canvas ref={frontRef} className="ascii-canvas ascii-canvas-front" hidden={ambientOnly} />
     </div>
   );
 }

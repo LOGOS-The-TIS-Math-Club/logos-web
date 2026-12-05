@@ -1,3 +1,4 @@
+import { RotatingGallery } from "./rotating-gallery.tsx";
 import type { ReactNode } from "react";
 import { AsciiField, type AsciiScene } from "./brand/ascii-field.tsx";
 import { LogosLogomark } from "./marks.tsx";
@@ -13,6 +14,7 @@ export function PageBanner({
   titleId,
   className = "",
   waveSurface = false,
+  homepageGallery = false,
 }: {
   eyebrow: string;
   title: ReactNode;
@@ -23,17 +25,18 @@ export function PageBanner({
   titleId: string;
   className?: string;
   waveSurface?: boolean;
+  homepageGallery?: boolean;
 }) {
   return (
     <section
-      className={`home-banner ${className}`.trim()}
+      className={`home-banner ${className} ${homepageGallery ? "hanging-banner" : ""}`.trim()}
       aria-labelledby={titleId}
     >
       <div className="hero-field">
-        <AsciiField scene={scene} className={theme} waveSurface={waveSurface} />
-        <div className="ascii-fallback" aria-hidden="true">
+        <AsciiField scene={scene} className={theme} waveSurface={waveSurface} ambientOnly={homepageGallery} />
+        {!homepageGallery && <div className="ascii-fallback" aria-hidden="true">
           <LogosLogomark />
-        </div>
+        </div>}
       </div>
       <div className="hero-motion-control"><MotionControl /></div>
       <div className="hero-content">
@@ -48,6 +51,7 @@ export function PageBanner({
           </div>
         </div>
       </div>
+      {homepageGallery && <RotatingGallery />}
       <span className="scroll-cue eyebrow" aria-hidden="true">
         Scroll ↓
       </span>

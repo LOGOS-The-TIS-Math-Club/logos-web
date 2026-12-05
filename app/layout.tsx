@@ -5,6 +5,7 @@ import { cookies } from "next/headers.js";
 import { WebAnalytics } from "../components/web-analytics.tsx";
 import { Shell } from "../components/shell.tsx";
 import "./globals.css";
+import "./hanging.css";
 const lato = Lato({
   subsets: ["latin"],
   weight: ["400", "700"],

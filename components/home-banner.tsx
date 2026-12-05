@@ -6,6 +6,7 @@ export function HomeBanner() {
     <PageBanner
       scene="collapse"
       waveSurface
+      homepageGallery
       theme="ascii-theme-violet"
       titleId="hero-heading"
       eyebrow="Tokyo International School · Grades 9-12"
